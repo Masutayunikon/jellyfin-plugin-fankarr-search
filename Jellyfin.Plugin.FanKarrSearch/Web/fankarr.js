@@ -65,19 +65,24 @@
   // 3. API helpers
   // ---------------------------------------------------------------------------
 
-  async function apiGet(path) {
+  // On 401, re-authenticate and retry once — only if the auth succeeded.
+  // Without this guard a FanKarr instance that can't auth (e.g. Jellyfin not
+  // configured on it) makes 401 → auth → 401 → auth… loop forever.
+  async function apiGet(path, retry = true) {
     const res = await fetch(`${API_URL}${path}`, { headers: { Authorization: `Bearer ${fankarrToken}` } });
-    if (res.status === 401) { await authenticate(); return apiGet(path); }
+    if (res.status === 401 && retry && await authenticate()) return apiGet(path, false);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
   }
 
-  async function apiPost(path, body) {
+  async function apiPost(path, body, retry = true) {
     const res = await fetch(`${API_URL}${path}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${fankarrToken}` },
       body: JSON.stringify(body),
     });
-    if (res.status === 401) { await authenticate(); return apiPost(path, body); }
+    if (res.status === 401 && retry && await authenticate()) return apiPost(path, body, false);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
     return res.json();
   }
 
